@@ -41,10 +41,15 @@ class ApiClient {
     dio.interceptors.add(
       QueuedInterceptorsWrapper(
         onRequest: (options, handler) async {
-          // Asegurar que la URL base coincida con la activa
-          if (AuthService.activeBaseUrl != null &&
-              !options.path.startsWith('http')) {
-            options.baseUrl = AuthService.activeBaseUrl!;
+          // Asegurar que la URL absoluta siempre incluya /api/v1 sin que el leading slash lo borre por RFC 3986
+          if (!options.path.startsWith('http://') &&
+              !options.path.startsWith('https://')) {
+            final base = (AuthService.activeBaseUrl ?? ApiConstants.baseUrl)
+                .replaceAll(RegExp(r'/+$'), '');
+            final cleanPath = options.path.startsWith('/')
+                ? options.path
+                : '/${options.path}';
+            options.path = '$base$cleanPath';
           }
 
           // Inyectar accessToken guardado si la petición no trae Authorization

@@ -82,14 +82,14 @@ class Milestone {
   factory Milestone.fromMap(Map<String, dynamic> map) {
     return Milestone(
       id: map['id']?.toString() ?? '',
-      contractId: map['contractId']?.toString() ?? 'CT-2026-0418',
+      contractId: map['contractId']?.toString() ?? '',
       label: map['label']?.toString() ?? 'H1',
       title: map['title']?.toString() ?? 'Hito de entrega',
       order: int.tryParse(map['order']?.toString() ?? '') ?? 1,
       amount: map['amount']?.toString() ?? '\$0 USD',
       isFunded: map['isFunded'] == true,
       status: map['status']?.toString() ?? 'funded',
-      clientName: map['clientName']?.toString() ?? 'Carlos Mendoza',
+      clientName: map['clientName']?.toString() ?? 'Cliente Contratante',
       reviewDays: int.tryParse(map['reviewDays']?.toString() ?? '') ?? 5,
       repositoryUrl: map['repositoryUrl']?.toString(),
       technicalNotes: map['technicalNotes']?.toString(),

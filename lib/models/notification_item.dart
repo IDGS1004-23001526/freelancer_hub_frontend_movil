@@ -1,3 +1,5 @@
+import '../utils/message_content_cleaner.dart';
+
 class NotificationItem {
   final String id;
   final String conversationId;
@@ -25,14 +27,7 @@ class NotificationItem {
     this.isRead = false,
   });
 
-  String get previewText {
-    final trimmed = content.trim();
-    if (trimmed.isNotEmpty) return trimmed;
-    if (attachmentUrl != null && attachmentUrl!.isNotEmpty) {
-      return '📷 Imagen adjunta';
-    }
-    return 'Nuevo mensaje';
-  }
+  String get previewText => MessageContentCleaner.cleanPreviewText(content, attachmentUrl: attachmentUrl);
 
   String get initials {
     final parts = senderName
@@ -69,7 +64,10 @@ class NotificationItem {
         senderAvatarUrl: json['senderAvatarUrl']?.toString(),
         title: json['title']?.toString() ??
             (json['senderName']?.toString() ?? 'Notificación'),
-        content: json['content']?.toString() ?? '',
+        content: MessageContentCleaner.cleanPreviewText(
+          json['content'] ?? json['message'] ?? json['text'] ?? json['body'] ?? json['value'],
+          attachmentUrl: json['attachmentUrl']?.toString(),
+        ),
         attachmentUrl: json['attachmentUrl']?.toString(),
         createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
             DateTime.now(),

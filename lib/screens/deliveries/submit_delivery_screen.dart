@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../models/delivery_file.dart';
 import '../../models/milestone.dart';
 import '../../services/delivery_service.dart';
+import '../../services/milestone_service.dart';
 import '../../theme/app_colors.dart';
 
 class SubmitDeliveryScreen extends StatefulWidget {
@@ -12,7 +13,7 @@ class SubmitDeliveryScreen extends StatefulWidget {
 
   const SubmitDeliveryScreen({
     super.key,
-    this.contractId = 'CT-2026-0418',
+    required this.contractId,
   });
 
   @override
@@ -26,12 +27,8 @@ class _SubmitDeliveryScreenState extends State<SubmitDeliveryScreen> {
   late List<Milestone> _milestones;
   late int _selectedMilestoneIndex;
 
-  final TextEditingController _repoController = TextEditingController(
-    text: 'github.com/afernandez/telemetria',
-  );
-  final TextEditingController _notesController = TextEditingController(
-    text: 'Incluye migraciones SQL y ADR de TimescaleDB.',
-  );
+  final TextEditingController _repoController = TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
 
   final List<DeliveryFile> _attachedFiles = [];
   bool _isUploading = false;
@@ -41,20 +38,22 @@ class _SubmitDeliveryScreenState extends State<SubmitDeliveryScreen> {
   @override
   void initState() {
     super.initState();
-    _milestones = _deliveryService.getInitialMilestones();
-    _selectedMilestoneIndex = 0; // H1 por defecto
-
-    // Pre-cargar dos archivos de ejemplo iniciales (del diseño de Figma)
-    _attachedFiles.addAll([
-      const DeliveryFile(
-        name: 'ADR_arquitectura.pdf',
-        sizeInBytes: 1024 * 1024 * 2 + 500 * 1024, // 2.5 MB
+    _milestones = [
+      const Milestone(
+        id: 'ms_pending',
+        contractId: '',
+        label: 'H1',
+        title: 'Hito del Proyecto',
+        order: 1,
+        amount: '\$0.00 USD',
+        isFunded: true,
+        status: 'funded',
+        clientName: 'Contratante',
+        reviewDays: 5,
       ),
-      const DeliveryFile(
-        name: 'diagrama_C4.png',
-        sizeInBytes: 850 * 1024, // 850 KB
-      ),
-    ]);
+    ];
+    _selectedMilestoneIndex = 0;
+    _loadContractMilestones();
   }
 
   @override
@@ -64,7 +63,61 @@ class _SubmitDeliveryScreenState extends State<SubmitDeliveryScreen> {
     super.dispose();
   }
 
-  Milestone get _currentMilestone => _milestones[_selectedMilestoneIndex];
+  Future<void> _loadContractMilestones() async {
+    try {
+      final contracts = await MilestoneService().getMyContracts();
+      for (final c in contracts) {
+        if (c['id']?.toString() == widget.contractId) {
+          final rawMs = c['milestones'];
+          if (rawMs is List && rawMs.isNotEmpty) {
+            final loaded = rawMs.map((m) {
+              final map = Map<String, dynamic>.from(m);
+              final order = (map['order'] as num?)?.toInt() ?? 1;
+              final amountNum = (map['amount'] as num?)?.toDouble() ?? 0.0;
+              final status =
+                  (map['status'] ?? 'unfunded').toString().toLowerCase();
+              final isOrderOne = order == 1;
+              final bool isFunded = (status != 'unfunded' && status != 'pending') || isOrderOne;
+              return Milestone(
+                id: map['id']?.toString() ?? 'ms_$order',
+                contractId: widget.contractId,
+                label: 'H$order',
+                title: map['title']?.toString() ?? 'Hito $order',
+                order: order,
+                amount: '\$${amountNum.toStringAsFixed(0)} USD',
+                isFunded: isFunded,
+                status: isOrderOne && (status == 'unfunded' || status == 'pending') ? 'funded' : status,
+                clientName: c['client']?['name']?.toString() ?? 'Contratante',
+                reviewDays: 5,
+              );
+            }).toList();
+            if (mounted) {
+              setState(() {
+                _milestones = loaded;
+                _selectedMilestoneIndex = 0;
+              });
+            }
+          }
+          break;
+        }
+      }
+    } catch (_) {}
+  }
+
+  Milestone get _currentMilestone => (_milestones.isNotEmpty && _selectedMilestoneIndex < _milestones.length)
+      ? _milestones[_selectedMilestoneIndex]
+      : const Milestone(
+          id: 'ms_pending',
+          contractId: '',
+          label: 'H1',
+          title: 'Hito del Proyecto',
+          order: 1,
+          amount: '\$0.00 USD',
+          isFunded: true,
+          status: 'funded',
+          clientName: 'Contratante',
+          reviewDays: 5,
+        );
 
   Future<void> _pickImage(ImageSource source) async {
     try {

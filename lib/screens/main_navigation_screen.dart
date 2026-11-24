@@ -10,7 +10,6 @@ import 'convocatorias/explorar_screen.dart';
 import 'profile/profile_screen.dart';
 import 'proposals/client_candidates_screen.dart';
 import 'proposals/my_proposals_screen.dart';
-import 'wallet/wallet_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;

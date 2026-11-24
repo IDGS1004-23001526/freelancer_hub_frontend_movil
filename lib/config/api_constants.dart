@@ -68,6 +68,7 @@ class ApiConstants {
 
   // Billetera (src/presentation/routes/wallet.routes.ts)
   static const String wallet = '/wallet';
+  static const String depositWallet = '/wallet/deposit';
   static const String withdrawWallet = '/wallet/withdraw';
 
   // Endpoints de propuestas (HU-03)

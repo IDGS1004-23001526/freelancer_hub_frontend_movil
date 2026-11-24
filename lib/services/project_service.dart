@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:http/http.dart' as http;
+import '../config/api_constants.dart';
 import '../models/convocatoria.dart';
 import 'api_client.dart';
 import 'auth_service.dart';
@@ -70,5 +71,35 @@ class ProjectService {
     }
 
     return [];
+  }
+
+  /// Publica una nueva convocatoria de proyecto (POST /api/v1/projects) - Rol CLIENT
+  Future<Convocatoria> createProject({
+    required String title,
+    required String description,
+    required double budget,
+    required List<String> skills,
+    required DateTime estimatedDate,
+  }) async {
+    final payload = {
+      'title': title.trim(),
+      'description': description.trim(),
+      'budget': budget,
+      'skills': skills,
+      'estimatedDate': estimatedDate.toUtc().toIso8601String(),
+    };
+
+    final response = await _apiClient.dio.post(
+      ApiConstants.projects,
+      data: payload,
+    );
+
+    final dynamic body = response.data;
+    final dynamic rawData =
+        (body is Map<String, dynamic> && body['data'] != null)
+            ? body['data']
+            : body;
+
+    return Convocatoria.fromJson(Map<String, dynamic>.from(rawData));
   }
 }

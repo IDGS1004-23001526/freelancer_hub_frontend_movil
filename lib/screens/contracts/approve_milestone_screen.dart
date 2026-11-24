@@ -12,8 +12,8 @@ class ApproveMilestoneScreen extends StatefulWidget {
 
   const ApproveMilestoneScreen({
     super.key,
-    this.milestoneId = 'milestone-01',
-    this.contractId = 'CT-2026-0418',
+    required this.milestoneId,
+    required this.contractId,
   });
 
   @override
@@ -94,6 +94,7 @@ class _ApproveMilestoneScreenState extends State<ApproveMilestoneScreen>
 
     final response = await _milestoneService.approveAndReleaseFunds(
       milestoneId: widget.milestoneId,
+      contractId: widget.contractId,
     );
 
     if (!mounted) return;
@@ -283,7 +284,6 @@ class _ApproveMilestoneScreenState extends State<ApproveMilestoneScreen>
     final milestone = _milestone!;
     final effectiveStatus = _statusOverride ?? milestone.status;
     final bool isCompleted = effectiveStatus == 'COMPLETADO';
-    final bool isCorrection = effectiveStatus == 'EN_CORRECCION';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9F7F4),

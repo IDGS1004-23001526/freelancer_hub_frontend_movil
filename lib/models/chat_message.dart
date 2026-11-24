@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../utils/message_content_cleaner.dart';
 
 enum MessageStatus {
   sending,
@@ -39,19 +40,29 @@ class ChatMessage {
     this.replyToContent,
   }) : content = cleanContent(content);
 
-  /// Remueve cualquier prefijo técnico [reply:...] del texto legible del mensaje
-  static String cleanContent(String raw) {
-    if (raw.isEmpty) return raw;
-    String text = raw;
-    while (text.startsWith('[reply:')) {
-      final closeIdx = text.indexOf(']');
-      if (closeIdx != -1) {
-        text = text.substring(closeIdx + 1).trimLeft();
-      } else {
-        break;
-      }
+  /// Remueve cualquier prefijo técnico [reply:...], objetos JSON o tags del texto legible del mensaje
+  static String cleanContent(dynamic raw) {
+    if (raw == null) return '';
+    final str = raw.toString().trim();
+    if (str.isEmpty) return '';
+
+    // Si es un tag de sticker o gif nativo, mantenerlo para que el bubble handler lo identifique
+    if ((str.startsWith('[sticker:') && str.endsWith(']')) ||
+        (str.startsWith('[gif:') && str.endsWith(']'))) {
+      return str;
     }
-    return text;
+
+    final parsed = MessageContentCleaner.parsePayload(raw);
+    if (parsed.cleanText.isNotEmpty) {
+      return parsed.cleanText;
+    }
+    if (parsed.isSticker) {
+      return '[sticker:${parsed.stickerUrlOrId ?? ''}]';
+    }
+    if (parsed.isGif) {
+      return '[gif:${parsed.gifUrl ?? ''}]';
+    }
+    return '';
   }
 
   /// Determina si el mensaje contiene una respuesta/cita citada
@@ -62,7 +73,7 @@ class ChatMessage {
   String get quoteSnippet {
     if (isSticker) return '🏷️ Sticker';
     if (isGif) return '🎬 GIF';
-    final clean = cleanContent(content).trim();
+    final clean = MessageContentCleaner.cleanPreviewText(content, attachmentUrl: attachmentUrl);
     if (clean.isEmpty) return 'Archivo adjunto';
     return clean;
   }
@@ -80,7 +91,7 @@ class ChatMessage {
     final meta = jsonEncode({
       'id': replyToMessageId ?? '',
       'sender': replyToSenderName ?? '',
-      'text': cleanContent(replyToContent).trim(),
+      'text': MessageContentCleaner.cleanPreviewText(replyToContent).trim(),
     });
     return '[reply:$meta]\n${cleanContent(content)}';
   }
@@ -88,10 +99,7 @@ class ChatMessage {
   /// Texto formateado del mensaje citado
   String get replySnippet {
     if (replyToContent == null) return '';
-    final clean = cleanContent(replyToContent!).trim();
-    if (clean.startsWith('[sticker:') && clean.endsWith(']')) return '🏷️ Sticker';
-    if (clean.startsWith('[gif:') && clean.endsWith(']')) return '🎬 GIF';
-    return clean;
+    return MessageContentCleaner.cleanPreviewText(replyToContent);
   }
 
   /// Determina si el mensaje corresponde a un Sticker
@@ -100,7 +108,21 @@ class ChatMessage {
       return true;
     }
     final trimmed = content.trim();
-    return trimmed.startsWith('[sticker:') && trimmed.endsWith(']');
+    if (trimmed.startsWith('[sticker:') && trimmed.endsWith(']')) {
+      return true;
+    }
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map &&
+            (decoded['type'] == 'sticker' ||
+                decoded.containsKey('stickerUrl') ||
+                decoded.containsKey('sticker'))) {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
   }
 
   /// Retorna la URL del sticker si es un sticker animado de internet (GIPHY / Tenor)
@@ -109,31 +131,64 @@ class ChatMessage {
     if (sId != null && (sId.startsWith('http://') || sId.startsWith('https://'))) {
       return sId;
     }
+    if (attachmentUrl != null &&
+        (attachmentUrl!.startsWith('http://') || attachmentUrl!.startsWith('https://')) &&
+        (attachmentUrl!.contains('giphy.com') ||
+            attachmentUrl!.contains('tenor.com') ||
+            attachmentUrl!.contains('sticker'))) {
+      return attachmentUrl;
+    }
     return null;
   }
 
   /// Determina si el mensaje corresponde a un GIF animado o vídeo corto (excluyendo stickers)
   bool get isGif {
     if (isSticker) return false;
-    if (attachmentUrl != null && attachmentUrl!.isNotEmpty && !attachmentUrl!.startsWith('sticker:')) {
+    if (attachmentUrl != null &&
+        attachmentUrl!.isNotEmpty &&
+        !attachmentUrl!.startsWith('sticker:')) {
       final lower = attachmentUrl!.toLowerCase();
-      return lower.contains('.gif') ||
+      if (lower.contains('.gif') ||
           lower.contains('giphy.com') ||
           lower.contains('tenor.com') ||
-          lower.contains('gph.is');
+          lower.contains('gph.is')) {
+        return true;
+      }
     }
     final trimmed = content.trim();
-    return trimmed.startsWith('[gif:') && trimmed.endsWith(']');
+    if (trimmed.startsWith('[gif:') && trimmed.endsWith(']')) {
+      return true;
+    }
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map && decoded['type'] == 'gif') {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
   }
 
   /// Obtiene la URL multimedia del GIF o imagen
   String? get mediaUrl {
-    if (attachmentUrl != null && attachmentUrl!.isNotEmpty && !attachmentUrl!.startsWith('sticker:')) {
+    if (attachmentUrl != null &&
+        attachmentUrl!.isNotEmpty &&
+        !attachmentUrl!.startsWith('sticker:')) {
       return attachmentUrl;
     }
     final trimmed = content.trim();
     if (trimmed.startsWith('[gif:') && trimmed.endsWith(']')) {
       return trimmed.substring(5, trimmed.length - 1);
+    }
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map) {
+          final gUrl = decoded['url'] ?? decoded['gifUrl'];
+          if (gUrl != null) return gUrl.toString();
+        }
+      } catch (_) {}
     }
     return null;
   }
@@ -146,6 +201,18 @@ class ChatMessage {
     final trimmed = content.trim();
     if (trimmed.startsWith('[sticker:') && trimmed.endsWith(']')) {
       return trimmed.substring(9, trimmed.length - 1);
+    }
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map) {
+          final sId = decoded['url'] ??
+              decoded['stickerUrl'] ??
+              decoded['id'] ??
+              decoded['sticker'];
+          if (sId != null) return sId.toString();
+        }
+      } catch (_) {}
     }
     return null;
   }
@@ -175,38 +242,49 @@ class ChatMessage {
             'default_conversation')
         .toString();
 
-    final attachment = json['attachmentUrl'] ?? json['attachment'] ?? json['imageUrl'];
+    final rawAttachment =
+        json['attachmentUrl'] ?? json['attachment'] ?? json['imageUrl'];
 
-    String resolvedContent =
-        (json['content'] ?? json['message'] ?? json['text'] ?? '').toString();
+    String? replyId = json['replyToMessageId']?.toString() ??
+        json['replyTo']?.toString() ??
+        json['reply_to_message_id']?.toString();
+    String? replySender = json['replyToSenderName']?.toString() ??
+        json['reply_to_sender_name']?.toString() ??
+        json['replySenderName']?.toString();
+    String? replyText = json['replyToContent']?.toString() ??
+        json['reply_to_content']?.toString() ??
+        json['replyContent']?.toString() ??
+        json['replySnippet']?.toString();
 
-    String? replyId = json['replyToMessageId'] ??
-        json['replyTo'] ??
-        json['reply_to_message_id'];
-    String? replySender = json['replyToSenderName'] ??
-        json['reply_to_sender_name'] ??
-        json['replySenderName'];
-    String? replyText = json['replyToContent'] ??
-        json['reply_to_content'] ??
-        json['replyContent'] ??
-        json['replySnippet'];
+    final rawPayload =
+        json['content'] ?? json['message'] ?? json['text'] ?? '';
 
-    // Decodificar metadatos de respuesta embebidos en el contenido si existen y limpiar resolvedContent
-    while (resolvedContent.startsWith('[reply:')) {
-      final closeIdx = resolvedContent.indexOf(']');
-      if (closeIdx != -1) {
-        final metaRaw = resolvedContent.substring(7, closeIdx);
-        try {
-          final decoded = jsonDecode(metaRaw);
-          if (decoded is Map) {
-            replyId ??= decoded['id']?.toString();
-            replySender ??= decoded['sender']?.toString();
-            replyText ??= decoded['text']?.toString();
-          }
-        } catch (_) {}
-        resolvedContent = resolvedContent.substring(closeIdx + 1).trimLeft();
-      } else {
-        break;
+    final parsed = MessageContentCleaner.parsePayload(
+      rawPayload,
+      attachmentUrl: rawAttachment?.toString(),
+      explicitReplyId: replyId,
+      explicitReplySender: replySender,
+      explicitReplyText: replyText,
+    );
+
+    String? finalAttachment = rawAttachment?.toString();
+    if (parsed.isSticker) {
+      final ref = parsed.stickerUrlOrId;
+      if (ref != null && ref.isNotEmpty) {
+        finalAttachment = ref.startsWith('http') ? ref : 'sticker:$ref';
+      }
+    } else if (parsed.isGif) {
+      if (parsed.gifUrl != null && parsed.gifUrl!.isNotEmpty) {
+        finalAttachment = parsed.gifUrl;
+      }
+    }
+
+    String resolvedContent = parsed.cleanText;
+    if (resolvedContent.isEmpty) {
+      if (parsed.isSticker) {
+        resolvedContent = '[sticker:${parsed.stickerUrlOrId ?? ''}]';
+      } else if (parsed.isGif) {
+        resolvedContent = '[gif:${parsed.gifUrl ?? ''}]';
       }
     }
 
@@ -230,10 +308,10 @@ class ChatMessage {
               : DateTime.now()),
       status: parseStatus(json['status']),
       isMine: isMineMsg,
-      attachmentUrl: attachment?.toString(),
-      replyToMessageId: replyId?.toString(),
-      replyToSenderName: replySender?.toString(),
-      replyToContent: replyText?.toString(),
+      attachmentUrl: finalAttachment,
+      replyToMessageId: parsed.replyId ?? replyId,
+      replyToSenderName: parsed.replySender ?? replySender,
+      replyToContent: parsed.replyText ?? replyText,
     );
   }
 

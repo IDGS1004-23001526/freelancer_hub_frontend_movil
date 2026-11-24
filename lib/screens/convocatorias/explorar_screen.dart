@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../models/convocatoria.dart';
+import '../../services/auth_service.dart';
 import '../../services/connectivity_service.dart';
 import '../../services/convocatoria_service.dart';
 import '../../services/firebase_notification_service.dart';
@@ -15,6 +16,8 @@ import '../../widgets/offline_badge.dart';
 import '../notifications/notifications_screen.dart';
 import '../proposals/my_proposals_screen.dart';
 import '../proposals/project_detail_screen.dart';
+import 'create_project_screen.dart';
+import 'project_proposals_screen.dart';
 
 class ExplorarScreen extends StatefulWidget {
   const ExplorarScreen({super.key});
@@ -34,6 +37,7 @@ class _ExplorarScreenState extends State<ExplorarScreen> {
   bool _isOffline = false;
   bool _hasNotificationPermission = true;
   String _selectedSkill = 'Todos';
+  String _userRole = 'FREELANCER';
   final TextEditingController _searchController = TextEditingController();
 
   StreamSubscription<bool>? _connectivitySub;
@@ -42,10 +46,13 @@ class _ExplorarScreenState extends State<ExplorarScreen> {
 
   final List<String> _skillsList = const [
     'Todos',
+    'ERP',
+    'Contabilidad',
     'Flutter',
-    '.NET Core',
+    'Node.js',
+    'PostgreSQL',
     'React',
-    'SQL Server',
+    '.NET Core',
     'UI/UX',
     'Java',
   ];
@@ -53,6 +60,7 @@ class _ExplorarScreenState extends State<ExplorarScreen> {
   @override
   void initState() {
     super.initState();
+    _loadUserRole();
     _loadConvocatorias();
     _checkNotificationPermission();
 
@@ -97,6 +105,15 @@ class _ExplorarScreenState extends State<ExplorarScreen> {
     _proposalSub?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadUserRole() async {
+    try {
+      final role = await AuthService().getSavedRole();
+      if (role != null && mounted) {
+        setState(() => _userRole = role);
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadConvocatorias({bool silent = false}) async {
@@ -152,132 +169,37 @@ class _ExplorarScreenState extends State<ExplorarScreen> {
     });
   }
 
-  void _openProposalDialog(Convocatoria c) {
-    final montoController = TextEditingController(text: c.budgetFormatted.replaceAll(RegExp(r'[^0-9]'), ''));
-    final mensajeController = TextEditingController();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Postular Propuesta',
-                    style: GoogleFonts.poppins(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                c.title,
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: montoController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Monto de tu propuesta (USD)',
-                  prefixIcon: const Icon(Icons.attach_money),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: mensajeController,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: 'Mensaje de propuesta o experiencia',
-                  hintText: 'Explica brevemente tu experiencia con el stack...',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    final monto = '\$${montoController.text.trim()} USD';
-                    final mensaje = mensajeController.text.trim();
-
-                    final result = await _service.postularAConvocatoria(
-                      convocatoriaId: c.id,
-                      propuestaMonto: monto,
-                      mensaje: mensaje,
-                    );
-
-                    await _loadConvocatorias(silent: true);
-
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(result.message),
-                        backgroundColor: result.success
-                            ? Colors.green
-                            : (result.isOffline
-                                ? Colors.deepOrange
-                                : Colors.red.shade700),
-                        behavior: SnackBarBehavior.floating,
-                        duration: const Duration(seconds: 4),
-                      ),
-                    );
-                  },
-                  child: Text(
-                    'Enviar Postulación',
-                    style: GoogleFonts.poppins(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final bool isClient = _userRole == 'CLIENT';
+
     return Scaffold(
       backgroundColor: AppColors.background,
+      floatingActionButton: isClient
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final created = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CreateProjectScreen(),
+                  ),
+                );
+                if (created == true) {
+                  _loadConvocatorias();
+                }
+              },
+              backgroundColor: AppColors.primary,
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: Text(
+                'Publicar Convocatoria',
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            )
+          : null,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
         elevation: 0,
@@ -568,11 +490,20 @@ class _ExplorarScreenState extends State<ExplorarScreen> {
               ..._filteredConvocatorias.map(
                 (c) => ConvocatoriaCard(
                   convocatoria: c,
+                  isClient: isClient,
                   onApply: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => ProjectDetailScreen(convocatoria: c),
+                      ),
+                    );
+                  },
+                  onViewProposals: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ProjectProposalsScreen(project: c),
                       ),
                     );
                   },

@@ -6,11 +6,15 @@ import '../theme/app_colors.dart';
 class ConvocatoriaCard extends StatelessWidget {
   final Convocatoria convocatoria;
   final VoidCallback onApply;
+  final bool isClient;
+  final VoidCallback? onViewProposals;
 
   const ConvocatoriaCard({
     super.key,
     required this.convocatoria,
     required this.onApply,
+    this.isClient = false,
+    this.onViewProposals,
   });
 
   @override
@@ -186,47 +190,75 @@ class ConvocatoriaCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // Botón de Postulación
-          SizedBox(
-            width: double.infinity,
-            height: 40,
-            child: ElevatedButton(
-              onPressed: convocatoria.isApplied ? null : onApply,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: convocatoria.isApplied
-                    ? Colors.grey.shade300
-                    : AppColors.primary,
-                foregroundColor: convocatoria.isApplied
-                    ? Colors.grey.shade700
-                    : Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+          // Botón de Acción según el Rol (Cliente vs Freelancer)
+          if (isClient) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 42,
+              child: ElevatedButton.icon(
+                onPressed: onViewProposals,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryLight,
+                  foregroundColor: AppColors.primary,
+                  elevation: 0,
+                  side: const BorderSide(color: AppColors.primary, width: 1.2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.people_outline_rounded, size: 18),
+                label: Text(
+                  'Ver Postulaciones (Candidatos)',
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
                 ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    convocatoria.isApplied
-                        ? Icons.check_circle_outline
-                        : Icons.send_rounded,
-                    size: 16,
+            ),
+          ] else ...[
+            // Botón de Postulación para Freelancers
+            SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: ElevatedButton(
+                onPressed: convocatoria.isApplied ? null : onApply,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: convocatoria.isApplied
+                      ? Colors.grey.shade300
+                      : AppColors.primary,
+                  foregroundColor: convocatoria.isApplied
+                      ? Colors.grey.shade700
+                      : Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    convocatoria.isApplied
-                        ? 'Propuesta Registrada'
-                        : 'Postular Propuesta',
-                    style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12.5,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      convocatoria.isApplied
+                          ? Icons.check_circle_outline
+                          : Icons.send_rounded,
+                      size: 16,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Text(
+                      convocatoria.isApplied
+                          ? 'Propuesta Registrada'
+                          : 'Postular Propuesta',
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
       ),

@@ -136,12 +136,22 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         ),
       );
     } else {
-      emit(
-        state.copyWith(
-          status: AuthStatus.error,
-          errorMessage: result.message ?? 'Error al autenticar con Google.',
-        ),
-      );
+      final isCanceled = result.message?.toLowerCase().contains('cancelado') == true;
+      if (isCanceled) {
+        emit(
+          state.copyWith(
+            status: AuthStatus.initial,
+            clearError: true,
+          ),
+        );
+      } else {
+        emit(
+          state.copyWith(
+            status: AuthStatus.error,
+            errorMessage: result.message ?? 'Error al autenticar con Google.',
+          ),
+        );
+      }
     }
   }
 

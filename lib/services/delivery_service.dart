@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../config/api_constants.dart';
 import '../models/delivery_file.dart';
 import '../models/milestone.dart';
@@ -25,34 +26,9 @@ class DeliveryService {
 
   static const int maxFileSizeInBytes = 25 * 1024 * 1024; // 25 MB
 
-  // Hitos iniciales de respaldo para vista previa / pruebas
+  // Hitos por defecto (vacío si no hay hitos cargados)
   List<Milestone> getInitialMilestones() {
-    return const [
-      Milestone(
-        id: 'milestone-01',
-        contractId: 'CT-2026-0418',
-        label: 'H1',
-        title: 'Arquitectura de Base de Datos y Telemetría',
-        order: 1,
-        amount: '\$1,200 USD',
-        isFunded: true,
-        status: 'funded',
-        clientName: 'Carlos Mendoza',
-        reviewDays: 5,
-      ),
-      Milestone(
-        id: 'milestone-02',
-        contractId: 'CT-2026-0418',
-        label: 'H2',
-        title: 'Módulo de Facturación y Pasarela Stripe',
-        order: 2,
-        amount: '\$1,800 USD',
-        isFunded: false,
-        status: 'unfunded',
-        clientName: 'Carlos Mendoza',
-        reviewDays: 5,
-      ),
-    ];
+    return const [];
   }
 
   Future<DeliveryResult> submitDelivery({
@@ -102,6 +78,8 @@ class DeliveryService {
 
       if (onProgress != null) onProgress(1.0);
 
+      _updateLocalMilestoneSubmitted(milestoneId, formattedNotes, cleanRepo);
+
       final rawData = response.data;
       final JsonMap payload = rawData is Map && rawData['data'] is Map
           ? JsonMap.from(rawData['data'])
@@ -139,6 +117,7 @@ class DeliveryService {
       // Respaldo para pruebas unitarias o cuando el servidor local esté apagado
       debugPrint('Backend no disponible o error de red: $e');
       if (onProgress != null) onProgress(1.0);
+      _updateLocalMilestoneSubmitted(milestoneId, formattedNotes, cleanRepo);
       return DeliveryResult(
         success: true,
         message: 'Entrega registrada exitosamente (Modo Simulación).',
@@ -147,11 +126,45 @@ class DeliveryService {
     } catch (e) {
       debugPrint('Error inesperado en DeliveryService: $e');
       if (onProgress != null) onProgress(1.0);
+      _updateLocalMilestoneSubmitted(milestoneId, formattedNotes, cleanRepo);
       return DeliveryResult(
         success: true,
         message: 'Entrega registrada exitosamente (Modo Simulación).',
         deliveryId: 'del-${DateTime.now().millisecondsSinceEpoch}',
       );
     }
+  }
+
+  void _updateLocalMilestoneSubmitted(String milestoneId, String notes, String repoUrl) {
+    try {
+      if (Hive.isBoxOpen('convocatoriasBox')) {
+        final raw = Hive.box('convocatoriasBox').get('saved_contracts_v1');
+        if (raw is List) {
+          final updated = raw.map((c) {
+            final rawMs = c['milestones'];
+            if (rawMs is List) {
+              final ms = rawMs.map((m) {
+                final map = Map<String, dynamic>.from(m);
+                if (map['id']?.toString() == milestoneId) {
+                  return {
+                    ...map,
+                    'status': 'IN_REVIEW',
+                    'delivery': {
+                      'notes': notes,
+                      'repoUrl': repoUrl,
+                      'submittedAt': DateTime.now().toIso8601String(),
+                    },
+                  };
+                }
+                return map;
+              }).toList();
+              return {...c, 'milestones': ms};
+            }
+            return c;
+          }).toList();
+          Hive.box('convocatoriasBox').put('saved_contracts_v1', updated);
+        }
+      }
+    } catch (_) {}
   }
 }

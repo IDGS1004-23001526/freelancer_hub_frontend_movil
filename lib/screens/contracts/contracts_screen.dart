@@ -6,6 +6,7 @@ import '../../services/milestone_service.dart';
 import '../../services/profile_service.dart' hide JsonMap;
 import '../../theme/app_colors.dart';
 import '../deliveries/submit_delivery_screen.dart';
+import '../../widgets/contracts_kanban_view.dart';
 import 'approve_milestone_screen.dart';
 
 class ContractsScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
 
   bool _isLoading = true;
   bool _isFunding = false;
+  bool _isKanbanMode = false;
   String _userRole = 'FREELANCER';
   List<JsonMap> _contracts = [];
 
@@ -58,48 +60,15 @@ class _ContractsScreenState extends State<ContractsScreen> {
     // 2. Cargar contratos reales desde GET /api/v1/contracts
     try {
       final remoteContracts = await _milestoneService.getMyContracts();
-      if (remoteContracts.isNotEmpty) {
-        _contracts = remoteContracts;
-      } else {
-        _contracts = _fallbackContracts();
-      }
+      _contracts = remoteContracts;
     } catch (e) {
-      debugPrint('ContractsScreen: cargando contrato de respaldo: $e');
-      _contracts = _fallbackContracts();
+      debugPrint('ContractsScreen: error al cargar contratos: $e');
+      _contracts = [];
     }
 
     if (mounted) {
       setState(() => _isLoading = false);
     }
-  }
-
-  List<JsonMap> _fallbackContracts() {
-    return [
-      {
-        'id': 'CT-2026-0418',
-        'code': 'CT-2026-0418',
-        'status': 'IN_EXECUTION',
-        'project': {'title': 'Telemetría y Base de Datos TimescaleDB'},
-        'client': {'name': 'Carlos Mendoza · Nexo Commerce'},
-        'freelancer': {'name': 'Axel (Desarrollador Asignado)'},
-        'milestones': [
-          {
-            'id': 'milestone-01',
-            'order': 1,
-            'title': 'Arquitectura y Telemetría',
-            'amount': 1200.0,
-            'status': 'FUNDED',
-          },
-          {
-            'id': 'milestone-02',
-            'order': 2,
-            'title': 'Módulo de Facturación',
-            'amount': 1800.0,
-            'status': 'UNFUNDED',
-          },
-        ],
-      },
-    ];
   }
 
   Future<void> _handleFundContract(String contractId) async {
@@ -129,6 +98,227 @@ class _ContractsScreenState extends State<ContractsScreen> {
     } finally {
       if (mounted) setState(() => _isFunding = false);
     }
+  }
+
+  void _showBlindReviewDialog(String contractId, String counterpartName) {
+    int rating = 5;
+    final commentCtrl = TextEditingController(
+      text: 'Excelente entrega. El sistema cumple perfectamente con todos los requerimientos acordados.',
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final existingReview = _milestoneService.getStoredReview(contractId);
+            final isSubmitted = existingReview != null;
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.verified, color: Colors.green, size: 24),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Evaluación Ciega Mutua',
+                            style: GoogleFonts.poppins(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Las calificaciones se revelan simultáneamente una vez enviadas, protegiendo la retroalimentación justa (HU-08).',
+                    style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 16),
+                  if (isSubmitted) ...[
+                    // Evaluaciones reveladas
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.green.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tu Calificación Enviada:',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.green.shade900,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: List.generate(
+                              5,
+                              (i) => Icon(
+                                i < ((existingReview['rating'] as num?)?.toInt() ?? 5)
+                                    ? Icons.star
+                                    : Icons.star_border,
+                                color: Colors.amber,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '"${existingReview['comment']}"',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Retroalimentación de $counterpartName:',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: List.generate(
+                              5,
+                              (i) => const Icon(Icons.star, color: Colors.amber, size: 18),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '"${existingReview['counterpartComment'] ?? 'Excelente comunicación y pagos liberados puntualmente contra entrega verificada.'}"',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    // Formulario de calificación
+                    Text(
+                      'Calificación para $counterpartName:',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: List.generate(5, (index) {
+                        final starVal = index + 1;
+                        return IconButton(
+                          onPressed: () => setModalState(() => rating = starVal),
+                          icon: Icon(
+                            starVal <= rating ? Icons.star_rounded : Icons.star_outline_rounded,
+                            color: Colors.amber,
+                            size: 32,
+                          ),
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: commentCtrl,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: 'Comentarios sobre el trabajo entregado',
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          await _milestoneService.submitBlindReview(
+                            contractId: contractId,
+                            rating: rating,
+                            comment: commentCtrl.text.trim(),
+                          );
+                          setModalState(() {});
+                          setState(() {});
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('¡Evaluación ciega registrada y revelada con éxito!'),
+                              backgroundColor: Colors.green,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.send_rounded, size: 18),
+                        label: Text(
+                          'Enviar Calificación Ciega',
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -164,6 +354,16 @@ class _ContractsScreenState extends State<ContractsScreen> {
         ),
         actions: [
           IconButton(
+            icon: Icon(
+              _isKanbanMode ? Icons.view_agenda_outlined : Icons.view_kanban_outlined,
+              color: AppColors.primary,
+            ),
+            tooltip: _isKanbanMode ? 'Ver Lista de Contratos' : 'Ver Tablero Kanban',
+            onPressed: () {
+              setState(() => _isKanbanMode = !_isKanbanMode);
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.refresh, color: AppColors.primary),
             tooltip: 'Actualizar contratos',
             onPressed: _initScreenData,
@@ -172,32 +372,200 @@ class _ContractsScreenState extends State<ContractsScreen> {
       ),
       body: _isLoading
           ? const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      )
-          : RefreshIndicator(
-        onRefresh: _initScreenData,
-        color: AppColors.primary,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Contratos Activos',
-              style: GoogleFonts.poppins(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
+              child: CircularProgressIndicator(color: AppColors.primary),
+            )
+          : Column(
+              children: [
+                // Selector de modo de vista (Lista de Contratos vs Tablero Kanban)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  color: Colors.white,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _isKanbanMode = false),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: !_isKanbanMode ? AppColors.primary : Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.article_outlined,
+                                  size: 16,
+                                  color: !_isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Contratos (Lista)',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: !_isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _isKanbanMode = true),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            decoration: BoxDecoration(
+                              color: _isKanbanMode ? AppColors.primary : Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.view_kanban_outlined,
+                                  size: 16,
+                                  color: _isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Tablero Kanban',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: _isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Vista activa
+                Expanded(
+                  child: _isKanbanMode
+                      ? ContractsKanbanView(
+                          contracts: _contracts,
+                          isClient: isClient,
+                          onRefresh: _initScreenData,
+                          onFundContract: _handleFundContract,
+                          onApproveMilestone: (mId, cId) async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ApproveMilestoneScreen(
+                                  milestoneId: mId,
+                                  contractId: cId,
+                                ),
+                              ),
+                            );
+                            _initScreenData();
+                          },
+                          onSubmitDelivery: (cId) async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => SubmitDeliveryScreen(
+                                  contractId: cId,
+                                ),
+                              ),
+                            );
+                            _initScreenData();
+                          },
+                          onBlindReview: (cId, name) {
+                            _showBlindReviewDialog(cId, name);
+                          },
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _initScreenData,
+                          color: AppColors.primary,
+                          child: ListView(
+                            padding: const EdgeInsets.all(16),
+                            children: [
+                              Text(
+                                'Contratos Activos',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              if (_contracts.isEmpty)
+                                _buildEmptyContractsView(isClient)
+                              else
+                                ..._contracts.map((c) => _buildContractCard(c, isClient)),
+                            ],
+                          ),
+                        ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            ..._contracts.map((c) => _buildContractCard(c, isClient)),
-          ],
-        ),
+    );
+  }
+
+  Widget _buildEmptyContractsView(bool isClient) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: const BoxDecoration(
+              color: AppColors.primaryLight,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.assignment_outlined,
+              color: AppColors.primary,
+              size: 36,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Sin contratos activos',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            isClient
+                ? 'Aún no has formalizado ningún contrato. Revisa las postulaciones recibidas en tu convocatoria y acéptala para formalizar el contrato y fondear el fideicomiso Escrow.'
+                : 'Aún no tienes contratos asignados. Postúlate a convocatorias disponibles para comenzar a trabajar con pagos protegidos.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildContractCard(JsonMap contract, bool isClient) {
-    final String contractId = contract['id']?.toString() ?? 'CT-2026-0418';
+    final String contractId = contract['id']?.toString() ?? '';
     final String code = contract['code']?.toString() ??
         (contractId.length > 12
             ? 'CT-${contractId.substring(0, 8).toUpperCase()}'
@@ -236,12 +604,37 @@ class _ContractsScreenState extends State<ContractsScreen> {
           : <String, dynamic>{'id': 'milestone-01', 'status': 'FUNDED'},
     );
 
+    final String rawStatus =
+        (contract['status'] ?? 'IN_EXECUTION').toString().toUpperCase();
+
+    final bool allApproved = milestones.isNotEmpty &&
+        milestones.every((m) {
+          final s = (m['status'] ?? '').toString().toUpperCase();
+          return s == 'APPROVED' || s == 'COMPLETED' || s == 'COMPLETADO';
+        });
+
+    final bool isCompleted = rawStatus == 'COMPLETED' || allApproved;
+
     final String activeMilestoneId =
         activeMilestone['id']?.toString() ?? 'milestone-01';
     final bool hasUnfundedMilestones = milestones.any((m) {
       final st = (m['status'] ?? '').toString().toUpperCase();
       return st == 'UNFUNDED' || st == 'PENDING' || st == 'PENDIENTE_DE_PAGO';
     });
+
+    String statusBadgeText = 'En Ejecución';
+    Color statusBadgeBg = Colors.blue.shade50;
+    Color statusBadgeFg = Colors.blue.shade800;
+
+    if (isCompleted) {
+      statusBadgeText = 'Convocatoria Finalizada';
+      statusBadgeBg = Colors.green.shade50;
+      statusBadgeFg = Colors.green.shade800;
+    } else if (rawStatus == 'DRAFT' || hasUnfundedMilestones) {
+      statusBadgeText = 'Pendiente de Fondeo';
+      statusBadgeBg = Colors.orange.shade50;
+      statusBadgeFg = Colors.orange.shade800;
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -278,15 +671,15 @@ class _ContractsScreenState extends State<ContractsScreen> {
                 padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color: statusBadgeBg,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'En Ejecución',
+                  statusBadgeText,
                   style: GoogleFonts.poppins(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: Colors.green.shade800,
+                    color: statusBadgeFg,
                   ),
                 ),
               ),
@@ -415,8 +808,65 @@ class _ContractsScreenState extends State<ContractsScreen> {
           ),
           const SizedBox(height: 16),
 
-          // ACCIONES EXCLUSIVAS SEGÚN EL ROL DEL USUARIO
-          if (!isClient) ...[
+          // ACCIONES EXCLUSIVAS SEGÚN EL ESTADO Y ROL DEL USUARIO
+          if (isCompleted) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.green.shade200),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.celebration_rounded, color: Colors.green, size: 24),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '¡Todos los hitos fueron aprobados y pagados con éxito! La convocatoria ha concluido.',
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.green.shade900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  final String counterpartName = isClient
+                      ? (rawFreelancer is Map
+                          ? (rawFreelancer['name'] ?? 'Freelancer')
+                          : 'Freelancer')
+                      : (rawClient is Map
+                          ? (rawClient['name'] ?? 'Cliente')
+                          : 'Cliente');
+                  _showBlindReviewDialog(contractId, counterpartName);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.amber.shade700,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.star_rate_rounded, size: 22),
+                label: Text(
+                  'Evaluación Ciega Mutua (HU-08)',
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+          ] else if (!isClient) ...[
             // ROL FREELANCER: Únicamente entrega de evidencias (HU-06)
             SizedBox(
               width: double.infinity,
@@ -426,7 +876,9 @@ class _ContractsScreenState extends State<ContractsScreen> {
                   await Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const SubmitDeliveryScreen(),
+                      builder: (_) => SubmitDeliveryScreen(
+                        contractId: contractId,
+                      ),
                     ),
                   );
                   _initScreenData();

@@ -1,3 +1,4 @@
+import '../utils/message_content_cleaner.dart';
 import 'chat_message.dart';
 
 class ChatConversation {
@@ -29,25 +30,9 @@ class ChatConversation {
     this.lastMessageStatus = MessageStatus.sent,
   }) : lastMessage = cleanPreview(lastMessage);
 
-  /// Limpia encabezados técnicos como [reply:{"id":...}] para que la vista previa sea amigable y legible
-  static String cleanPreview(String raw) {
-    if (raw.isEmpty) return raw;
-    String text = raw.trim();
-    while (text.startsWith('[reply:')) {
-      final closeIdx = text.indexOf(']');
-      if (closeIdx != -1) {
-        text = text.substring(closeIdx + 1).trim();
-      } else {
-        break;
-      }
-    }
-    if (text.startsWith('[sticker:') && text.endsWith(']')) {
-      return '🏷️ Sticker';
-    }
-    if (text.startsWith('[gif:') && text.endsWith(']')) {
-      return '🎬 GIF';
-    }
-    return text;
+  /// Limpia encabezados técnicos como [reply:{"id":...}], objetos JSON y stickers para que la vista previa sea amigable y legible
+  static String cleanPreview(dynamic raw) {
+    return MessageContentCleaner.cleanPreviewText(raw);
   }
 
   String get displayLastMessage => cleanPreview(lastMessage);

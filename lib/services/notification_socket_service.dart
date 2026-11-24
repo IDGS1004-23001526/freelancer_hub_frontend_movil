@@ -9,6 +9,7 @@ import 'package:hive/hive.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../config/api_constants.dart';
 import '../models/notification_item.dart';
+import '../utils/message_content_cleaner.dart';
 import 'auth_service.dart';
 
 class MessageNotification {
@@ -34,14 +35,7 @@ class MessageNotification {
     required this.createdAt,
   });
 
-  String get previewText {
-    final trimmed = content.trim();
-    if (trimmed.isNotEmpty) return trimmed;
-    if (attachmentUrl != null && attachmentUrl!.isNotEmpty) {
-      return '📷 Imagen adjunta';
-    }
-    return 'Nuevo mensaje';
-  }
+  String get previewText => MessageContentCleaner.cleanPreviewText(content, attachmentUrl: attachmentUrl);
 
   String get initials {
     final parts = senderName
@@ -70,8 +64,8 @@ class MessageNotification {
       senderName: (json['senderName'] ?? 'Nuevo mensaje').toString(),
       senderRole: formattedRole,
       senderAvatarUrl: json['senderAvatarUrl']?.toString(),
-      content: (json['content'] ?? '').toString(),
-      attachmentUrl: json['attachmentUrl']?.toString(),
+      content: (json['content'] ?? json['message'] ?? json['text'] ?? '').toString(),
+      attachmentUrl: (json['attachmentUrl'] ?? json['attachment'])?.toString(),
       createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
           DateTime.now(),
     );
@@ -412,7 +406,7 @@ class NotificationSocketService {
       senderRole: 'Usuario',
       senderAvatarUrl: senderAvatarUrl,
       title: senderName,
-      content: content.isNotEmpty ? content : '📷 Imagen adjunta',
+      content: MessageContentCleaner.cleanPreviewText(content, attachmentUrl: attachmentUrl),
       attachmentUrl: attachmentUrl,
       createdAt: DateTime.now(),
       isRead: activeConversationId == conversationId,

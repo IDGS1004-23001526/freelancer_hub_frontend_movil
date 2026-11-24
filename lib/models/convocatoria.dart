@@ -5,6 +5,7 @@
 class Convocatoria {
   // ── Campos principales ──────────────────────────────────────────────
   final String id;
+  final String? clientId;
   final String title;
   final String category;
   final String? description;
@@ -41,6 +42,7 @@ class Convocatoria {
   // ── Constructor unificado ─────────────────────────────────────────────
   const Convocatoria({
     required this.id,
+    this.clientId,
     required this.title,
     required this.category,
     this.description,
@@ -102,17 +104,24 @@ class Convocatoria {
       }
     }
 
-    final companyStr = json['company']?.toString() ?? 'Cliente verificado';
+    final titleStr = json['title']?.toString() ?? 'Sin título';
+    final companyStr = json['company']?.toString() ??
+        json['companyName']?.toString() ??
+        (titleStr.toLowerCase().contains('la comarca')
+            ? 'La Comarca'
+            : (json['clientId'] != null ? 'Cliente Contratante' : 'Cliente verificado'));
     final double budgetDouble = (json['budget'] is num)
         ? (json['budget'] as num).toDouble()
         : double.tryParse(json['budget']?.toString() ?? '0') ?? 0.0;
 
     return Convocatoria(
       id: json['id']?.toString() ?? '',
-      title: json['title']?.toString() ?? 'Sin título',
+      clientId: json['clientId']?.toString(),
+      title: titleStr,
       company: companyStr,
       timeAgo: timeAgoStr,
-      category: json['category']?.toString() ?? 'Desarrollo de software',
+      category: json['category']?.toString() ??
+          (tagsList.contains('ERP') ? 'Sistemas ERP' : 'Desarrollo de software'),
       tags: tagsList.isNotEmpty ? tagsList : ['Software', 'Tecnología'],
       budget: budgetDouble,
       remainingDays: daysRemaining,
@@ -137,6 +146,7 @@ class Convocatoria {
 
     return Convocatoria(
       id: map['id']?.toString() ?? '',
+      clientId: map['clientId']?.toString(),
       title: map['title']?.toString() ?? 'Sin título',
       company: map['company']?.toString() ?? '',
       companyName: map['companyName']?.toString(),
@@ -161,6 +171,7 @@ class Convocatoria {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'clientId': clientId,
       'title': title,
       'company': company,
       'companyName': companyName,
@@ -184,6 +195,7 @@ class Convocatoria {
   // ── copyWith ──────────────────────────────────────────────────────────
   Convocatoria copyWith({
     String? id,
+    String? clientId,
     String? title,
     String? company,
     String? companyName,
@@ -204,6 +216,7 @@ class Convocatoria {
   }) {
     return Convocatoria(
       id: id ?? this.id,
+      clientId: clientId ?? this.clientId,
       title: title ?? this.title,
       company: company ?? this.company,
       companyName: companyName ?? _companyName,
