@@ -6,6 +6,8 @@ import '../../services/profile_service.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/profile_menu_item.dart';
 import '../auth/onboarding_screen.dart';
+import '../contracts/contract_funding_screen.dart';
+import '../contracts/contract_tracking_screen.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -187,6 +189,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 20),
               Text(
+                'Gestión de Contratos & Custodia Escrow',
+                style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  children: [
+                    ProfileMenuItem(
+                      icon: Icons.shield_outlined,
+                      title: 'Fondeo de Contrato en Custodia',
+                      subtitle: 'Formaliza el acuerdo y retén fondos (HU-05)',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ContractFundingScreen()),
+                        );
+                      },
+                    ),
+                    const Divider(height: 1),
+                    ProfileMenuItem(
+                      icon: Icons.fact_check_outlined,
+                      title: 'Contratos & Inspección de Hitos',
+                      subtitle: 'Seguimiento, entregables y liberación (HU-06/HU-07)',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ContractTrackingScreen()),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
                 'Configuración y Cuenta',
                 style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
               ),
@@ -196,33 +237,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Column(
+                child: Column(
                   children: [
                     ProfileMenuItem(
                       icon: Icons.person_outline,
                       title: 'Editar información personal',
                       subtitle: 'Nombre, correo, teléfono y biografía',
+                      onTap: () async {
+                        final updated = await Navigator.push<UserProfile>(
+                          context,
+                          MaterialPageRoute(builder: (_) => EditProfileScreen(user: _user)),
+                        );
+                        if (updated != null) {
+                          setState(() => _user = updated);
+                        }
+                      },
                     ),
-                    Divider(height: 1),
+                    const Divider(height: 1),
                     ProfileMenuItem(
                       icon: Icons.credit_card,
                       title: 'Métodos de pago y tarjetas',
                       subtitle: 'Tarjetas bancarias y fondos en custodia',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ContractFundingScreen()),
+                        );
+                      },
                     ),
-                    Divider(height: 1),
-                    ProfileMenuItem(
+                    const Divider(height: 1),
+                    const ProfileMenuItem(
                       icon: Icons.receipt_long_outlined,
                       title: 'Historial de facturación y recibos',
                       subtitle: 'Descarga tus facturas fiscales CFDI',
                     ),
-                    Divider(height: 1),
-                    ProfileMenuItem(
+                    const Divider(height: 1),
+                    const ProfileMenuItem(
                       icon: Icons.tune,
                       title: 'Preferencias de notificaciones',
                       subtitle: 'Alertas de postulaciones y mensajes',
                     ),
-                    Divider(height: 1),
-                    ProfileMenuItem(
+                    const Divider(height: 1),
+                    const ProfileMenuItem(
                       icon: Icons.lock_outline,
                       title: 'Seguridad y contraseña',
                       subtitle: 'Autenticación en 2 pasos activa',
@@ -262,14 +318,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentNavIndex,
-        onTap: (index) => setState(() => _currentNavIndex = index),
+        onTap: (index) {
+          if (index == 1) {
+            // Pestaña de Postulaciones / Contratos
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ContractTrackingScreen()),
+            );
+          } else {
+            setState(() => _currentNavIndex = index);
+          }
+        },
         selectedItemColor: AppColors.primary,
         unselectedItemColor: AppColors.textSecondary,
         backgroundColor: AppColors.surface,
         type: BottomNavigationBarType.fixed,
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.explore_outlined), label: 'Explorar'),
-          BottomNavigationBarItem(icon: Icon(Icons.work_outline), label: 'Postulaciones'),
+          BottomNavigationBarItem(icon: Icon(Icons.work_outline), label: 'Contratos'),
           BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), label: 'Chat'),
           BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Perfil'),
         ],
