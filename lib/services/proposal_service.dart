@@ -675,9 +675,11 @@ class ProposalService {
     }
 
     // 3. Fallback: Guardar contrato generado localmente para que ContractsScreen lo vea inmediatamente
+    final fallbackContractId =
+        'CT-${proposalId.length > 8 ? proposalId.substring(0, 8).toUpperCase() : DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
     final newContract = {
-      'id': 'CT-${proposalId.length > 8 ? proposalId.substring(0, 8).toUpperCase() : '2026-0418'}',
-      'code': 'CT-${proposalId.length > 8 ? proposalId.substring(0, 8).toUpperCase() : '2026-0418'}',
+      'id': fallbackContractId,
+      'code': fallbackContractId,
       'projectId': projectId,
       'proposalId': proposalId,
       'status': 'DRAFT',
@@ -689,21 +691,21 @@ class ProposalService {
       'createdAt': DateTime.now().toIso8601String(),
       'milestones': [
         {
-          'id': 'ms_h1',
+          'id': '${fallbackContractId}_h1',
           'order': 1,
           'title': 'Arquitectura base, PostgreSQL y módulo contable',
           'amount': (totalAmount * 0.35).roundToDouble(),
           'status': 'FUNDED',
         },
         {
-          'id': 'ms_h2',
+          'id': '${fallbackContractId}_h2',
           'order': 2,
           'title': 'Gestión de inventarios, compras y facturación ERP',
           'amount': (totalAmount * 0.40).roundToDouble(),
           'status': 'UNFUNDED',
         },
         {
-          'id': 'ms_h3',
+          'id': '${fallbackContractId}_h3',
           'order': 3,
           'title': 'Reportes ejecutivos, auditoría y puesta en producción',
           'amount': (totalAmount * 0.25).roundToDouble(),

@@ -68,6 +68,12 @@ class _SubmitDeliveryScreenState extends State<SubmitDeliveryScreen> {
       final contracts = await MilestoneService().getMyContracts();
       for (final c in contracts) {
         if (c['id']?.toString() == widget.contractId) {
+          final contractStatus = (c['status'] ?? '').toString().toUpperCase();
+          final escrowBalance = (c['escrowBalance'] as num?)?.toDouble() ?? 0.0;
+          final bool isContractFunded = contractStatus == 'FUNDED' ||
+              contractStatus == 'IN_PROGRESS' ||
+              contractStatus == 'COMPLETED' ||
+              escrowBalance > 0;
           final rawMs = c['milestones'];
           if (rawMs is List && rawMs.isNotEmpty) {
             final loaded = rawMs.map((m) {
@@ -77,7 +83,9 @@ class _SubmitDeliveryScreenState extends State<SubmitDeliveryScreen> {
               final status =
                   (map['status'] ?? 'unfunded').toString().toLowerCase();
               final isOrderOne = order == 1;
-              final bool isFunded = (status != 'unfunded' && status != 'pending') || isOrderOne;
+              final bool isFunded = isContractFunded ||
+                  (status != 'unfunded' && status != 'pending') ||
+                  isOrderOne;
               return Milestone(
                 id: map['id']?.toString() ?? 'ms_$order',
                 contractId: widget.contractId,
@@ -86,7 +94,10 @@ class _SubmitDeliveryScreenState extends State<SubmitDeliveryScreen> {
                 order: order,
                 amount: '\$${amountNum.toStringAsFixed(0)} USD',
                 isFunded: isFunded,
-                status: isOrderOne && (status == 'unfunded' || status == 'pending') ? 'funded' : status,
+                status: (isContractFunded || isOrderOne) &&
+                        (status == 'unfunded' || status == 'pending')
+                    ? 'funded'
+                    : status,
                 clientName: c['client']?['name']?.toString() ?? 'Contratante',
                 reviewDays: 5,
               );
@@ -475,43 +486,46 @@ class _SubmitDeliveryScreenState extends State<SubmitDeliveryScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // Chips H1 Fondeado vs H2 Sin fondeo
-          Row(
-            children: List.generate(_milestones.length, (index) {
-              final m = _milestones[index];
-              final isSelected = _selectedMilestoneIndex == index;
-              return Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: InkWell(
-                  onTap: () {
-                    setState(() {
-                      _selectedMilestoneIndex = index;
-                      _validationError = null;
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary : Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.primary,
-                        width: 1.2,
+          // Chips H1 Fondeado vs H2 Sin fondeo (con scroll horizontal para evitar overflow en móvil)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: List.generate(_milestones.length, (index) {
+                final m = _milestones[index];
+                final isSelected = _selectedMilestoneIndex == index;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedMilestoneIndex = index;
+                        _validationError = null;
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: isSelected ? AppColors.primary : Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.primary,
+                          width: 1.2,
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      '${m.label} · ${m.isFunded ? "Fondeado" : "Sin fondeo"}',
-                      style: GoogleFonts.dmSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: isSelected ? Colors.white : AppColors.primary,
+                      child: Text(
+                        '${m.label} · ${m.isFunded ? "Fondeado" : "Sin fondeo"}',
+                        style: GoogleFonts.dmSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected ? Colors.white : AppColors.primary,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
         ],
       ),

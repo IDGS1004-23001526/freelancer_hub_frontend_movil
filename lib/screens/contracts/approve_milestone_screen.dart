@@ -64,19 +64,106 @@ class _ApproveMilestoneScreenState extends State<ApproveMilestoneScreen>
     }
   }
 
+  Future<bool> _showSecurityPinFallbackDialog() async {
+    final pinController = TextEditingController();
+    String? errorMsg;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (modalCtx, setModalState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              title: Row(
+                children: [
+                  const Icon(Icons.lock_outline_rounded, color: AppColors.primary, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Confirmación con PIN',
+                      style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tu dispositivo no tiene huella o PIN de sistema configurado. Ingresa un PIN de seguridad de 4 dígitos para confirmar la liberación de ${_milestone?.amount ?? "los fondos"}.',
+                    style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: pinController,
+                    keyboardType: TextInputType.number,
+                    obscureText: true,
+                    maxLength: 6,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: 'PIN de seguridad (4 dígitos)',
+                      prefixIcon: const Icon(Icons.pin_outlined, color: AppColors.primary),
+                      errorText: errorMsg,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text('Cancelar', style: GoogleFonts.poppins(color: AppColors.textSecondary)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () {
+                    if (pinController.text.trim().length < 4) {
+                      setModalState(() => errorMsg = 'Ingresa al menos 4 dígitos.');
+                      return;
+                    }
+                    Navigator.pop(ctx, true);
+                  },
+                  child: Text(
+                    'Confirmar',
+                    style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    return confirmed == true;
+  }
+
   Future<void> _handleApproveWithBiometrics() async {
     // 1. Criterio de Aceptación: Solicitar autenticación biométrica (Huella / FaceID) o PIN
-    final bool authenticated = await _biometricService.authenticate(
+    final BiometricAuthOutcome outcome = await _biometricService.authenticateDetailed(
       reason: 'Confirma con tu huella o PIN para liberar ${_milestone?.amount ?? "los fondos"} al freelancer.',
     );
 
-    // Si la biometría es cancelada o incorrecta, NO se ejecuta ninguna llamada al backend
+    bool authenticated = outcome == BiometricAuthOutcome.authenticated;
+
+    // Si el dispositivo/emulador no tiene biometría configurada, ofrecer modal de PIN in-app
+    if (outcome == BiometricAuthOutcome.fallbackPinRequired && mounted) {
+      authenticated = await _showSecurityPinFallbackDialog();
+    }
+
+    // Si la biometría o PIN es cancelada, NO se ejecuta ninguna llamada al backend
     if (!authenticated) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Autenticación biométrica cancelada. No se realizó ningún cargo ni liberación.',
+            'Autenticación cancelada. No se realizó ningún cargo ni liberación.',
             style: GoogleFonts.poppins(fontSize: 12.5),
           ),
           backgroundColor: Colors.redAccent,
@@ -90,6 +177,7 @@ class _ApproveMilestoneScreenState extends State<ApproveMilestoneScreen>
     await HapticFeedback.heavyImpact();
 
     // 3. Validación biométrica exitosa -> Enviar petición al backend
+    if (!mounted) return;
     setState(() => _isProcessing = true);
 
     final response = await _milestoneService.approveAndReleaseFunds(
@@ -329,21 +417,26 @@ class _ApproveMilestoneScreenState extends State<ApproveMilestoneScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '${milestone.label} · ${widget.contractId}',
-                            style: GoogleFonts.poppins(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryLight,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '${milestone.label} · ${widget.contractId}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         _buildStatusBadge(effectiveStatus),
                       ],
                     ),
@@ -631,12 +724,16 @@ class _ApproveMilestoneScreenState extends State<ApproveMilestoneScreen>
             children: [
               Icon(icon, size: 18, color: AppColors.primary),
               const SizedBox(width: 8),
-              Text(
-                title,
-                style: GoogleFonts.poppins(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],

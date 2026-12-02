@@ -120,7 +120,9 @@ class ConvocatoriaCard extends StatelessWidget {
           const SizedBox(height: 10),
 
           // Presupuesto y Plazo
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
             children: [
               Container(
                 padding:
@@ -138,7 +140,6 @@ class ConvocatoriaCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -147,6 +148,7 @@ class ConvocatoriaCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(Icons.schedule, size: 13, color: AppColors.textSecondary),
                     const SizedBox(width: 4),

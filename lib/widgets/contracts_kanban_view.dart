@@ -56,6 +56,7 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   int _selectedTabIndex = 0;
+  String? _selectedContractId; // null = Todos los proyectos
 
   @override
   void initState() {
@@ -79,11 +80,21 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
 
     for (final c in widget.contracts) {
       final contractId = (c['id'] ?? '').toString();
+      if (_selectedContractId != null && contractId != _selectedContractId) {
+        continue;
+      }
       final contractCode = (c['code'] ?? contractId).toString();
       final projectTitle = (c['title'] ?? 'Proyecto').toString();
       final counterpartName = widget.isClient
           ? (c['freelancer']?['name'] ?? 'Freelancer').toString()
           : (c['client']?['name'] ?? 'Cliente').toString();
+
+      final contractStatus = (c['status'] ?? 'DRAFT').toString().toUpperCase();
+      final escrowBalance = (c['escrowBalance'] as num?)?.toDouble() ?? 0.0;
+      final bool isContractFunded = contractStatus == 'FUNDED' ||
+          contractStatus == 'IN_PROGRESS' ||
+          contractStatus == 'COMPLETED' ||
+          escrowBalance > 0;
 
       final rawMs = c['milestones'];
       if (rawMs is List) {
@@ -95,11 +106,19 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
           final amount = (m['amount'] as num?)?.toDouble() ?? 0.0;
           final rawStatus = (m['status'] ?? 'UNFUNDED').toString().toUpperCase();
 
-          final bool isFunded = rawStatus == 'FUNDED' ||
-              rawStatus == 'IN_PROGRESS' ||
-              rawStatus == 'IN_REVIEW' ||
-              rawStatus == 'COMPLETED' ||
-              rawStatus == 'COMPLETADO';
+          final bool isPendingOrUnfunded = rawStatus == 'UNFUNDED' ||
+              rawStatus == 'PENDING' ||
+              rawStatus == 'PENDIENTE_DE_PAGO' ||
+              rawStatus == 'DRAFT';
+          final String effectiveStatus =
+              (isContractFunded && isPendingOrUnfunded) ? 'FUNDED' : rawStatus;
+
+          final bool isFunded = isContractFunded ||
+              effectiveStatus == 'FUNDED' ||
+              effectiveStatus == 'IN_PROGRESS' ||
+              effectiveStatus == 'IN_REVIEW' ||
+              effectiveStatus == 'COMPLETED' ||
+              effectiveStatus == 'COMPLETADO';
 
           items.add(
             KanbanItem(
@@ -111,7 +130,7 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
               order: order,
               title: title,
               amount: amount,
-              status: rawStatus,
+              status: effectiveStatus,
               isFunded: isFunded,
             ),
           );
@@ -148,6 +167,64 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
 
     return Column(
       children: [
+        // Selector de proyecto si hay más de un contrato para no mezclar historias visualmente
+        if (widget.contracts.length > 1)
+          SizedBox(
+            height: 42,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(
+                      'Todos (${widget.contracts.length})',
+                      style: GoogleFonts.poppins(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: _selectedContractId == null
+                            ? Colors.white
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    selected: _selectedContractId == null,
+                    selectedColor: AppColors.primary,
+                    backgroundColor: Colors.white,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _selectedContractId = null),
+                  ),
+                ),
+                ...widget.contracts.map((c) {
+                  final cId = (c['id'] ?? '').toString();
+                  final cTitle = (c['title'] ?? c['code'] ?? 'Proyecto').toString();
+                  final shortTitle = cTitle.length > 22
+                      ? '${cTitle.substring(0, 22)}…'
+                      : cTitle;
+                  final isSel = _selectedContractId == cId;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(
+                        shortTitle,
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: isSel ? Colors.white : AppColors.textPrimary,
+                        ),
+                      ),
+                      selected: isSel,
+                      selectedColor: AppColors.primary,
+                      backgroundColor: Colors.white,
+                      showCheckmark: false,
+                      onSelected: (_) => setState(() => _selectedContractId = cId),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+
         // TabBar superior de columnas Kanban
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -369,12 +446,17 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
                     ),
                   ),
                 ),
-                Text(
-                  item.contractCode,
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    item.contractCode,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
               ],
@@ -409,16 +491,23 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.person_outline, size: 15, color: Colors.grey),
-                    const SizedBox(width: 4),
-                    Text(
-                      item.counterpartName,
-                      style: GoogleFonts.poppins(fontSize: 11.5, color: Colors.grey.shade700),
-                    ),
-                  ],
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.person_outline, size: 15, color: Colors.grey),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          item.counterpartName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(fontSize: 11.5, color: Colors.grey.shade700),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
@@ -527,12 +616,16 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
             children: [
               Icon(Icons.engineering_outlined, size: 15, color: Colors.blue.shade800),
               const SizedBox(width: 6),
-              Text(
-                'Freelancer desarrollando esta historia',
-                style: GoogleFonts.poppins(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.blue.shade900,
+              Flexible(
+                child: Text(
+                  'Freelancer desarrollando esta historia',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.blue.shade900,
+                  ),
                 ),
               ),
             ],
@@ -547,24 +640,35 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
         return SizedBox(
           width: double.infinity,
           height: 38,
-          child: ElevatedButton.icon(
+          child: ElevatedButton(
             onPressed: () => widget.onApproveMilestone(item.milestoneId, item.contractId),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.purple.shade700,
               foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            icon: const Icon(Icons.fingerprint_rounded, size: 18),
-            label: Text(
-              'Validar y Aprobar con Biometría (HU-07)',
-              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.fingerprint_rounded, size: 18),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Validar y Aprobar con Biometría (HU-07)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ),
         );
       } else {
         return Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
           decoration: BoxDecoration(
             color: Colors.purple.shade50,
             borderRadius: BorderRadius.circular(8),
@@ -574,12 +678,16 @@ class _ContractsKanbanViewState extends State<ContractsKanbanView>
             children: [
               Icon(Icons.hourglass_top_rounded, size: 14, color: Colors.purple.shade800),
               const SizedBox(width: 6),
-              Text(
-                'Cliente revisando evidencias de entrega',
-                style: GoogleFonts.poppins(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.purple.shade900,
+              Flexible(
+                child: Text(
+                  'Cliente revisando evidencias de entrega',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.purple.shade900,
+                  ),
                 ),
               ),
             ],

@@ -318,10 +318,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const Icon(Icons.email_outlined,
                               size: 13, color: AppColors.textSecondary),
                           const SizedBox(width: 4),
-                          Text(
-                            _user.email,
-                            style: GoogleFonts.poppins(
-                                fontSize: 12, color: AppColors.textSecondary),
+                          Flexible(
+                            child: Text(
+                              _user.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                  fontSize: 12, color: AppColors.textSecondary),
+                            ),
                           ),
                         ],
                       ),
@@ -334,9 +338,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const Icon(Icons.phone_outlined,
                               size: 13, color: AppColors.textSecondary),
                           const SizedBox(width: 4),
-                          Text(
-                            _user.displayPhone,
-                            style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary),
+                          Flexible(
+                            child: Text(
+                              _user.displayPhone,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary),
+                            ),
                           ),
                         ],
                       ),
@@ -348,12 +356,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const Icon(Icons.location_on_outlined,
                             size: 14, color: AppColors.textSecondary),
                         const SizedBox(width: 4),
-                        Text(
-                          _user.location.isNotEmpty
-                              ? _user.location
-                              : 'Sin ubicación especificada',
-                          style: GoogleFonts.poppins(
-                              fontSize: 12, color: AppColors.textSecondary),
+                        Flexible(
+                          child: Text(
+                            _user.location.isNotEmpty
+                                ? _user.location
+                                : 'Sin ubicación especificada',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                                fontSize: 12, color: AppColors.textSecondary),
+                          ),
                         ),
                       ],
                     ),
@@ -456,10 +468,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const Icon(Icons.verified_user_outlined,
                       size: 14, color: AppColors.textSecondary),
                   const SizedBox(width: 6),
-                  Text(
-                    'Pagos protegidos mediante custodia Escrow SSL 256-bit',
-                    style: GoogleFonts.poppins(
-                        fontSize: 11, color: AppColors.textSecondary),
+                  Expanded(
+                    child: Text(
+                      'Pagos protegidos mediante custodia Escrow SSL 256-bit',
+                      style: GoogleFonts.poppins(
+                          fontSize: 11, color: AppColors.textSecondary),
+                    ),
                   ),
                 ],
               ),

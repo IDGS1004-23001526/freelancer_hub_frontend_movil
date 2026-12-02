@@ -304,12 +304,16 @@ class _ProjectProposalsScreenState extends State<ProjectProposalsScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          proposal.freelancerName,
-                          style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: AppColors.textPrimary,
+                        Flexible(
+                          child: Text(
+                            proposal.freelancerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),

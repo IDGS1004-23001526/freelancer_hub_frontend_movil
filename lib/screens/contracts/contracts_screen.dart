@@ -88,11 +88,13 @@ class _ContractsScreenState extends State<ContractsScreen> {
       await _initScreenData();
     } catch (e) {
       if (!mounted) return;
+      final cleanMsg = e.toString().replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('No se pudo fondear el contrato: $e'),
+          content: Text(cleanMsg),
           backgroundColor: Colors.redAccent,
           behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
         ),
       );
     } finally {
@@ -401,12 +403,16 @@ class _ContractsScreenState extends State<ContractsScreen> {
                                   color: !_isKanbanMode ? Colors.white : AppColors.textSecondary,
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  'Contratos (Lista)',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: !_isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                Flexible(
+                                  child: Text(
+                                    'Contratos (Lista)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: !_isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -420,7 +426,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
                           onTap: () => setState(() => _isKanbanMode = true),
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                             decoration: BoxDecoration(
                               color: _isKanbanMode ? AppColors.primary : Colors.grey.shade100,
                               borderRadius: BorderRadius.circular(10),
@@ -434,12 +440,16 @@ class _ContractsScreenState extends State<ContractsScreen> {
                                   color: _isKanbanMode ? Colors.white : AppColors.textSecondary,
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  'Tablero Kanban',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: _isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                Flexible(
+                                  child: Text(
+                                    'Tablero Kanban',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: _isKanbanMode ? Colors.white : AppColors.textSecondary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -590,22 +600,34 @@ class _ContractsScreenState extends State<ContractsScreen> {
         .toList()
         : [];
 
-    // Primer hito activo / fondeado o en revisión
+    // Priorizar el primer hito en revisión; si no hay ninguno, el primer hito aún no completado
     final JsonMap activeMilestone = milestones.firstWhere(
-          (m) {
+      (m) {
         final st = (m['status'] ?? '').toString().toUpperCase();
-        return st == 'FUNDED' ||
-            st == 'IN_PROGRESS' ||
-            st == 'IN_REVIEW' ||
-            st == 'REVISION_DE_EVIDENCIAS';
+        return st == 'IN_REVIEW' ||
+            st == 'REVISION_DE_EVIDENCIAS' ||
+            st == 'DELIVERED' ||
+            st == 'EN_REVISION';
       },
-      orElse: () => milestones.isNotEmpty
-          ? milestones.first
-          : <String, dynamic>{'id': 'milestone-01', 'status': 'FUNDED'},
+      orElse: () => milestones.firstWhere(
+        (m) {
+          final st = (m['status'] ?? '').toString().toUpperCase();
+          return st != 'APPROVED' && st != 'COMPLETED' && st != 'COMPLETADO';
+        },
+        orElse: () => milestones.isNotEmpty
+            ? milestones.first
+            : <String, dynamic>{'id': 'milestone-01', 'status': 'FUNDED'},
+      ),
     );
 
     final String rawStatus =
         (contract['status'] ?? 'IN_EXECUTION').toString().toUpperCase();
+    final double escrowBalance =
+        (contract['escrowBalance'] as num?)?.toDouble() ?? 0.0;
+    final bool isContractFunded = rawStatus == 'FUNDED' ||
+        rawStatus == 'IN_PROGRESS' ||
+        rawStatus == 'COMPLETED' ||
+        escrowBalance > 0;
 
     final bool allApproved = milestones.isNotEmpty &&
         milestones.every((m) {
@@ -617,10 +639,14 @@ class _ContractsScreenState extends State<ContractsScreen> {
 
     final String activeMilestoneId =
         activeMilestone['id']?.toString() ?? 'milestone-01';
-    final bool hasUnfundedMilestones = milestones.any((m) {
-      final st = (m['status'] ?? '').toString().toUpperCase();
-      return st == 'UNFUNDED' || st == 'PENDING' || st == 'PENDIENTE_DE_PAGO';
-    });
+    final bool hasUnfundedMilestones = !isContractFunded &&
+        (rawStatus == 'DRAFT' ||
+            milestones.any((m) {
+              final st = (m['status'] ?? '').toString().toUpperCase();
+              return st == 'UNFUNDED' ||
+                  st == 'PENDING' ||
+                  st == 'PENDIENTE_DE_PAGO';
+            }));
 
     String statusBadgeText = 'En Ejecución';
     Color statusBadgeBg = Colors.blue.shade50;
@@ -630,7 +656,7 @@ class _ContractsScreenState extends State<ContractsScreen> {
       statusBadgeText = 'Convocatoria Finalizada';
       statusBadgeBg = Colors.green.shade50;
       statusBadgeFg = Colors.green.shade800;
-    } else if (rawStatus == 'DRAFT' || hasUnfundedMilestones) {
+    } else if (!isContractFunded && (rawStatus == 'DRAFT' || hasUnfundedMilestones)) {
       statusBadgeText = 'Pendiente de Fondeo';
       statusBadgeBg = Colors.orange.shade50;
       statusBadgeFg = Colors.orange.shade800;
@@ -651,31 +677,38 @@ class _ContractsScreenState extends State<ContractsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  code,
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
+              Flexible(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    code,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: statusBadgeBg,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   statusBadgeText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -721,8 +754,9 @@ class _ContractsScreenState extends State<ContractsScreen> {
                 final double amount =
                     (m['amount'] as num?)?.toDouble() ?? 0.0;
                 final String status =
-                (m['status'] ?? 'UNFUNDED').toString().toUpperCase();
-                final bool isFunded = status == 'FUNDED' ||
+                    (m['status'] ?? 'UNFUNDED').toString().toUpperCase();
+                final bool isFunded = isContractFunded ||
+                    status == 'FUNDED' ||
                     status == 'IN_PROGRESS' ||
                     status == 'IN_REVIEW' ||
                     status == 'COMPLETED' ||

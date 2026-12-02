@@ -64,7 +64,7 @@ class MilestoneService {
             final id = map['id']?.toString() ?? '';
             if (id.isNotEmpty && !seenIds.contains(id)) {
               seenIds.add(id);
-              result.add(map);
+              result.add(_applyLocalApprovedOverlay(map));
             }
           }
           break;
@@ -100,6 +100,61 @@ class MilestoneService {
         Hive.box('convocatoriasBox').put('saved_contracts_v1', contracts);
       }
     } catch (_) {}
+  }
+
+  Set<String> _getLocallyApprovedMilestones() {
+    try {
+      if (Hive.isBoxOpen('convocatoriasBox')) {
+        final raw = Hive.box('convocatoriasBox').get('approved_milestones_v1');
+        if (raw is List) {
+          return raw.map((e) => e.toString()).toSet();
+        }
+      }
+    } catch (_) {}
+    return <String>{};
+  }
+
+  void _recordLocallyApprovedMilestone(String milestoneId) {
+    try {
+      if (milestoneId.isEmpty || !Hive.isBoxOpen('convocatoriasBox')) return;
+      final current = _getLocallyApprovedMilestones();
+      current.add(milestoneId);
+      Hive.box('convocatoriasBox').put('approved_milestones_v1', current.toList());
+    } catch (_) {}
+  }
+
+  JsonMap _applyLocalApprovedOverlay(JsonMap contract) {
+    final approvedIds = _getLocallyApprovedMilestones();
+    if (approvedIds.isEmpty) return contract;
+    final rawMs = contract['milestones'];
+    if (rawMs is! List) return contract;
+
+    bool changed = false;
+    final updatedMs = rawMs.map((m) {
+      if (m is! Map) return m;
+      final map = JsonMap.from(m);
+      final id = map['id']?.toString() ?? '';
+      if (approvedIds.contains(id)) {
+        changed = true;
+        return {...map, 'status': 'APPROVED'};
+      }
+      return map;
+    }).toList();
+
+    if (!changed) return contract;
+
+    final allApproved = updatedMs.isNotEmpty &&
+        updatedMs.every((m) {
+          if (m is! Map) return false;
+          final s = (m['status'] ?? '').toString().toUpperCase();
+          return s == 'APPROVED' || s == 'COMPLETED' || s == 'COMPLETADO';
+        });
+
+    return {
+      ...contract,
+      if (allApproved) 'status': 'COMPLETED',
+      'milestones': updatedMs,
+    };
   }
 
   /// Obtiene el detalle de un hito desde los contratos del usuario
@@ -154,8 +209,59 @@ class MilestoneService {
   }
 
   /// Fondea un contrato en custodia Escrow (HU-05 - Rol CLIENT)
-  Future<JsonMap> fundContract(String contractId) async {
-    // 1. Actualizar estado en contratos locales
+  /// Descuenta del monedero (wallet) del cliente en el backend; si el saldo es insuficiente,
+  /// propaga el error real del servidor para que el cliente abone saldo en su Billetera.
+  Future<JsonMap> fundContract(
+    String contractId, {
+    String paymentMethod = 'wallet',
+    String? cardLast4,
+    bool autoStart = true,
+  }) async {
+    final bool isLocalOnly = contractId.startsWith('CT-');
+
+    // 1. Si es un contrato real del backend, debitar wallet y retener en Escrow primero
+    if (!isLocalOnly) {
+      try {
+        final response = await _dio.post(
+          ApiConstants.fundContract(contractId),
+          data: {
+            'autoStart': autoStart,
+            'paymentMethod': paymentMethod,
+            if (cardLast4 != null && cardLast4.isNotEmpty) 'cardLast4': cardLast4,
+          },
+        );
+        final data = JsonMap.from(response.data['data'] ?? response.data);
+        _markLocalContractAsFunded(contractId);
+        return data;
+      } on DioException catch (e) {
+        final statusCode = e.response?.statusCode;
+        // Propagar errores reales de negocio del backend (ej. saldo insuficiente en monedero, ya fondeado, sin permisos)
+        if (statusCode != null && statusCode >= 400 && statusCode < 500 && statusCode != 404) {
+          final respData = e.response?.data;
+          String message = 'No se pudo fondear el contrato.';
+          if (respData is Map) {
+            final rawMsg = respData['message'] ?? respData['error'];
+            if (rawMsg != null && rawMsg.toString().trim().isNotEmpty) {
+              message = rawMsg.toString();
+            }
+          }
+          throw Exception(message);
+        }
+        debugPrint('MilestoneService.fundContract fallback (red/404): $e');
+      } catch (e) {
+        if (e is Exception && !e.toString().contains('SocketException')) {
+          rethrow;
+        }
+        debugPrint('MilestoneService.fundContract fallback: $e');
+      }
+    }
+
+    // 2. Fallback local (solo contratos locales CT- o sin conexión al backend)
+    _markLocalContractAsFunded(contractId);
+    return {'status': 'FUNDED', 'message': 'Contrato fondeado exitosamente.'};
+  }
+
+  void _markLocalContractAsFunded(String contractId) {
     final localList = _getLocalSavedContracts();
     bool foundInLocal = false;
     final updatedLocal = localList.map((c) {
@@ -165,18 +271,21 @@ class MilestoneService {
         final List<JsonMap> ms = (rawMs is List)
             ? rawMs.map((m) {
                 final map = JsonMap.from(m);
-                final order = (map['order'] as num?)?.toInt() ?? 1;
-                // El primer hito pasa a IN_REVIEW para permitir al cliente probar la aprobación con biometría
+                final st = (map['status'] ?? '').toString().toUpperCase();
+                if (st == 'COMPLETED' || st == 'COMPLETADO' || st == 'APPROVED') {
+                  return map;
+                }
                 return {
                   ...map,
-                  'status': order == 1 ? 'IN_REVIEW' : 'FUNDED',
+                  'status': 'FUNDED',
                 };
               }).toList()
             : [];
 
         return {
           ...c,
-          'status': 'FUNDED',
+          'status': 'IN_PROGRESS',
+          'escrowBalance': c['totalAmount'] ?? c['escrowBalance'] ?? 0,
           'milestones': ms,
         };
       }
@@ -185,15 +294,6 @@ class MilestoneService {
 
     if (foundInLocal) {
       _saveLocalContracts(updatedLocal);
-    }
-
-    // 2. Intentar llamar al backend para debitar wallet y retener en Escrow
-    try {
-      final response = await _dio.post(ApiConstants.fundContract(contractId));
-      return JsonMap.from(response.data['data'] ?? response.data);
-    } catch (e) {
-      debugPrint('MilestoneService.fundContract fallback: $e');
-      return {'status': 'FUNDED', 'message': 'Contrato fondeado exitosamente.'};
     }
   }
 
@@ -250,6 +350,7 @@ class MilestoneService {
     if (updatedAny) {
       _saveLocalContracts(updatedContracts);
     }
+    _recordLocallyApprovedMilestone(milestoneId);
 
     // 2. Intentar registrar la aprobación en el backend
     try {
